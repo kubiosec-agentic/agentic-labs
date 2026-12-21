@@ -6,8 +6,9 @@
 
 The A2A (Agent-to-Agent) protocol enables autonomous AI agents to discover, communicate, and collaborate across vendor boundaries. No shared SDK, runtime, or model is required. Agents publish an **agent card** at a well-known endpoint, and any compliant client can discover and invoke them.
 
-A2A reached 1.0 GA in March 2026 under the Linux Foundation, with
-backing from Google, Microsoft, Salesforce, and others. Unlike many
+A2A 1.0 is the first stable release of the specification. A2A is a
+Linux Foundation project with backing from Google, Microsoft,
+Salesforce, and others. Unlike many
 "open standards" in the AI space, A2A has real multi-vendor adoption
 and is likely to remain the dominant agent interoperability protocol
 for the foreseeable future. The official Python SDK (`a2a-sdk`) has
@@ -221,17 +222,22 @@ Each `prime_checker` call crosses the A2A protocol boundary. The MS agent mainta
 
 ## Version notes
 
-The A2A protocol reached 1.0 GA in March 2026 and is now a Linux
-Foundation project. The protocol spec is stable, but the SDK
+A2A 1.0 is the first stable version of the protocol spec and A2A is a
+Linux Foundation project. The spec is stable, but the SDK
 implementations are still catching up:
 
-| Package | Version used here | Status |
-|---------|-------------------|--------|
-| A2A protocol spec | 1.0 | GA |
-| `a2a-sdk` (Python) | 1.1.x | GA |
-| `agent-framework-a2a` (Microsoft) | 1.0.0b260821 | Beta |
-| `agent-framework-core` (Microsoft) | 1.15.x | GA |
-| `google-adk` (Google) | 2.7.x | GA with A2A support |
+| Package | Lab originally written for | Latest on PyPI (checked 2026-12-21) | Status |
+|---------|----------------------------|-------------------------------------|--------|
+| A2A protocol spec | 1.0 | 1.0 | Stable |
+| `a2a-sdk` (Python) | 1.1.x | 1.4.1 | GA |
+| `agent-framework-a2a` (Microsoft) | 1.0.0b260821 | 1.0.0b261215 | Beta (PyPI: Development Status 4 - Beta, no non-beta release yet) |
+| `agent-framework-core` (Microsoft) | 1.15.x | 1.29.0 | GA (Agent Framework 1.0, April 2026) |
+| `agent-framework-openai` (Microsoft) | 1.14.x | 1.19.1 | GA |
+| `google-adk` (Google) | 2.7.x | 2.17.1 | GA with A2A support |
+
+The Microsoft client side of this lab (A2A discovery, `A2AAgent`,
+`A2AExecutor`) was re-checked with the latest versions above. The ADK
+server side was not re-tested against `google-adk` 2.17.x.
 
 The setup scripts now pin `a2a-sdk>=1.0,<2`. `agent-framework-a2a`
 requires `a2a-sdk>=1.0` and `agent-framework-core>=1.15.0`; the older
@@ -244,6 +250,33 @@ The ADK server also needs `a2a-sdk[http-server]`, not plain `a2a-sdk`.
 Note that the ADK server still advertises `protocolVersion: 0.3.0` in
 its agent card. That is expected: the wire format of 0.3 and 1.0 is
 compatible for this lab's message flow.
+
+## Security considerations
+
+This lab focuses on protocol wiring and runs without authentication.
+Before reusing the pattern:
+
+- **Context ids are routing handles, not credentials.** Every A2A
+  response returns the `contextId` to the client, and in multi-agent
+  flows it is passed between agents. The A2A spec (section 13.1) leaves
+  authorization to the agent, and `a2a-sdk` scopes tasks to the
+  authenticated user but accepts any client-supplied `contextId`.
+- **Microsoft Agent Framework keeps no history per A2A context by
+  default.** `A2AExecutor` creates a new session for every request
+  (see microsoft/agent-framework issue #9481). If you add a history
+  provider (for example `FileHistoryProvider`), the session key is the
+  `contextId` alone: any caller that knows a context id can read and
+  write that conversation, even when authenticated as a different user.
+  Bind history to the authenticated caller and the context id
+  (for example by subclassing `A2AExecutor`), as the Agent Framework
+  A2A README advises.
+- **Without authentication every caller is the same owner.**
+  `ListTasks` then returns every task, including other users' context
+  ids. Authentication at a gateway only does not change this unless
+  the caller's identity is forwarded to the agent.
+- **Gateways and telemetry see the context id.** API gateways that log
+  request bodies, and OpenTelemetry conversation ids, carry it. Treat
+  them as sensitive.
 
 ## Common Pitfalls
 
